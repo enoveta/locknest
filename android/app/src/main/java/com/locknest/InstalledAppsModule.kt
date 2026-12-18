@@ -1,6 +1,8 @@
 package com.locknest
 
+import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -10,6 +12,7 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.WritableNativeArray
 import com.facebook.react.bridge.WritableNativeMap
 
+/** LockNest's bridge to Android: the app list and the app blocker's settings. */
 class InstalledAppsModule(context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context) {
   override fun getName(): String = "InstalledApps"
@@ -18,12 +21,13 @@ class InstalledAppsModule(context: ReactApplicationContext) :
   fun listLaunchableApps(promise: Promise) {
     try {
       val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-      val apps = reactApplicationContext.packageManager
+      val manager = reactApplicationContext.packageManager
+      val apps = manager
         .queryIntentActivities(intent, 0)
         .mapNotNull { resolveInfo ->
           val packageName = resolveInfo.activityInfo?.packageName ?: return@mapNotNull null
           if (packageName == reactApplicationContext.packageName) return@mapNotNull null
-          packageName to resolveInfo.loadLabel(reactApplicationContext.packageManager).toString()
+          packageName to resolveInfo.loadLabel(manager).toString()
         }
         .distinctBy { it.first }
         .sortedBy { it.second.lowercase() }
@@ -43,20 +47,37 @@ class InstalledAppsModule(context: ReactApplicationContext) :
 
   @ReactMethod
   fun setLockedPackages(packages: ReadableArray, promise: Promise) {
-    val values = packages.toStringSet()
-    preferences().edit()
-      .putStringSet(AppLockAccessibilityService.LOCKED_PACKAGES, values)
+    prefs().edit()
+      .putStringSet(AppLockAccessibilityService.LOCKED_PACKAGES, packages.toStringSet())
+      .apply()
+    promise.resolve(null)
+  }
+
+  /** mode: "guest", "stay" or null. expiresAt: when Guest Mode ends (ms), 0 for never. */
+  @ReactMethod
+  fun setAccessPolicy(mode: String?, packages: ReadableArray, expiresAt: Double, promise: Promise) {
+    prefs().edit()
+      .putString(AppLockAccessibilityService.ACCESS_MODE, mode)
+      .putStringSet(AppLockAccessibilityService.ALLOWED_PACKAGES, packages.toStringSet())
+      .putLong(AppLockAccessibilityService.ACCESS_EXPIRES_AT, expiresAt.toLong())
       .apply()
     promise.resolve(null)
   }
 
   @ReactMethod
-  fun setAccessPolicy(mode: String?, packages: ReadableArray, promise: Promise) {
-    preferences().edit()
-      .putString(AppLockAccessibilityService.ACCESS_MODE, mode)
-      .putStringSet(AppLockAccessibilityService.ALLOWED_PACKAGES, packages.toStringSet())
-      .apply()
-    promise.resolve(null)
+  fun isBlockerEnabled(promise: Promise) {
+    try {
+      val enabled = Settings.Secure.getString(
+        reactApplicationContext.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+      ).orEmpty()
+      val component = ComponentName(reactApplicationContext, AppLockAccessibilityService::class.java)
+      val names = listOf(component.flattenToString(), component.flattenToShortString())
+      val on = enabled.split(':').any { entry -> names.any { it.equals(entry, ignoreCase = true) } }
+      promise.resolve(on)
+    } catch (error: Exception) {
+      promise.resolve(false)
+    }
   }
 
   @ReactMethod
@@ -64,6 +85,25 @@ class InstalledAppsModule(context: ReactApplicationContext) :
     reactApplicationContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     })
+  }
+
+  @ReactMethod
+  fun openAppDetailsSettings() {
+    reactApplicationContext.startActivity(
+      Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${reactApplicationContext.packageName}"),
+      ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+    )
+  }
+
+  @ReactMethod
+  fun goHome() {
+    reactApplicationContext.startActivity(
+      Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      },
+    )
   }
 
   @ReactMethod
@@ -75,7 +115,7 @@ class InstalledAppsModule(context: ReactApplicationContext) :
         promise.reject("APP_LAUNCH_FAILED", "Unable to open the unlocked app")
         return
       }
-      preferences().edit()
+      prefs().edit()
         .putString(AppLockAccessibilityService.UNLOCKED_PACKAGE, packageName)
         .remove(AppLockAccessibilityService.PENDING_PACKAGE)
         .apply()
@@ -89,25 +129,23 @@ class InstalledAppsModule(context: ReactApplicationContext) :
 
   @ReactMethod
   fun markPackageUnlocked(packageName: String, promise: Promise) {
-    preferences().edit()
+    prefs().edit()
       .putString(AppLockAccessibilityService.UNLOCKED_PACKAGE, packageName)
       .apply()
     promise.resolve(null)
   }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  fun getPendingLockedPackage(): String? =
-    preferences().getString(AppLockAccessibilityService.PENDING_PACKAGE, null)
+  @ReactMethod
+  fun getPendingLockedPackage(promise: Promise) {
+    promise.resolve(prefs().getString(AppLockAccessibilityService.PENDING_PACKAGE, null))
+  }
 
   @ReactMethod
   fun clearPendingLockedPackage() {
-    preferences().edit().remove(AppLockAccessibilityService.PENDING_PACKAGE).apply()
+    prefs().edit().remove(AppLockAccessibilityService.PENDING_PACKAGE).apply()
   }
 
-  private fun preferences() = reactApplicationContext.getSharedPreferences(
-    AppLockAccessibilityService.PREFS,
-    android.content.Context.MODE_PRIVATE,
-  )
+  private fun prefs() = AppLockAccessibilityService.prefs(reactApplicationContext)
 
   private fun ReadableArray.toStringSet(): Set<String> = buildSet {
     for (index in 0 until size()) {

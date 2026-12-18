@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="locknest_lock_background">#FF07111D</color>
+    <!-- LockNest's native passcode screen: dark from the first frame, no title bar. -->
+    <style name="LockNestLockTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/locknest_lock_background</item>
+        <item name="android:statusBarColor">@color/locknest_lock_background</item>
+        <item name="android:navigationBarColor">@color/locknest_lock_background</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

@@ -12,7 +12,7 @@ export async function addStayAllowedApp(
 ): Promise<number> {
   const result = await database.execute(
     `
-      INSERT INTO stay_allowed_apps (
+      INSERT OR IGNORE INTO stay_allowed_apps (
         stay_session_id,
         package_name
       )

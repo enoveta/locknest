@@ -1,80 +1,166 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
 import { LockNestCard } from '../../components/LockNestCard';
 import { LockNestHeader } from '../../components/LockNestHeader';
-import { colors, sharedStyles, spacing } from '../../theme';
+import { Screen } from '../../components/Screen';
+import { EventRow } from '../../components/EventRow';
+import { Notice } from '../../components/Notice';
+import { colors } from '../../theme';
+import { getEvidenceForEvent, listSecurityEvents } from '../../services/securityService';
+import { ensureLocalUser } from '../../services/userService';
+import { EVENT_TYPES } from '../../constants/events';
+import type { SecurityEvent } from '../../database/repositories/securityRepository';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SecurityEvents'>;
 
-const events = [
-  {title: 'App locked', detail: 'Instagram • 9:42 AM', tone: 'blue'},
-  {title: 'Stay Mode enabled', detail: 'Secure browsing • 8:17 AM', tone: 'green'},
-  {title: 'Wrong passcode', detail: 'App unlock attempt • 7:51 AM', tone: 'red'},
-  {title: 'Guest mode ended', detail: 'Session closed • 6:27 AM', tone: 'purple'},
+const FILTERS: Array<{ key: string; label: string; types: string[] | null }> = [
+  { key: 'all', label: 'All', types: null },
+  {
+    key: 'alerts',
+    label: 'Alerts',
+    types: [EVENT_TYPES.UNLOCK_FAILED, EVENT_TYPES.INTRUDER_DETECTED],
+  },
+  {
+    key: 'apps',
+    label: 'App locks',
+    types: [EVENT_TYPES.APP_LOCKED, EVENT_TYPES.APP_UNLOCKED],
+  },
+  {
+    key: 'modes',
+    label: 'Modes',
+    types: [
+      EVENT_TYPES.STAY_ACTIVATED,
+      EVENT_TYPES.STAY_DEACTIVATED,
+      EVENT_TYPES.GUEST_ACTIVATED,
+      EVENT_TYPES.GUEST_DEACTIVATED,
+      EVENT_TYPES.LOCKNEST_PAUSED,
+      EVENT_TYPES.LOCKNEST_RESUMED,
+    ],
+  },
 ];
 
 export function SecurityEventsScreen({ navigation }: Props) {
-  return (
-    <View style={sharedStyles.container}>
-      <View style={styles.container}>
-        <LockNestHeader title="Security Events" subtitle="Recent activity" onBack={() => navigation.goBack()} />
+  const [events, setEvents] = useState<SecurityEvent[]>([]);
+  const [filter, setFilter] = useState('all');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {events.map(event => (
-            <LockNestCard key={event.title} style={styles.eventCard}>
-              <View style={styles.eventRow}>
-                <View style={[styles.marker, event.tone === 'blue' ? styles.blue : event.tone === 'green' ? styles.green : event.tone === 'red' ? styles.red : styles.purple]} />
-                <View style={styles.meta}>
-                  <Text style={styles.title}>{event.title}</Text>
-                  <Text style={styles.detail}>{event.detail}</Text>
-                </View>
-              </View>
-            </LockNestCard>
-          ))}
-        </ScrollView>
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      ensureLocalUser()
+        .then(user => listSecurityEvents(user.id))
+        .then(rows => {
+          if (active) {
+            setEvents(rows);
+            setError(null);
+          }
+        })
+        .catch(() => active && setError('Could not load security events.'))
+        .finally(() => active && setLoading(false));
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const visible = useMemo(() => {
+    const types = FILTERS.find(item => item.key === filter)?.types;
+    return types ? events.filter(event => types.includes(event.event_type)) : events;
+  }, [events, filter]);
+
+  const openIntruder = async (event: SecurityEvent) => {
+    const evidence = await getEvidenceForEvent(event.id).catch(() => []);
+    const photo = evidence.find(item => !item.deleted_at);
+    navigation.navigate('Intruder', {
+      photoPath: photo?.file_path,
+      cameraError: photo ? undefined : 'No photo was stored for this attempt.',
+    });
+  };
+
+  return (
+    <Screen scroll>
+      <LockNestHeader
+        title="Security Events"
+        subtitle={`${events.length} recorded on this device`}
+        onBack={() => navigation.goBack()}
+      />
+
+      <View style={styles.filters}>
+        {FILTERS.map(item => (
+          <Pressable
+            key={item.key}
+            onPress={() => setFilter(item.key)}
+            style={[styles.chip, filter === item.key ? styles.chipOn : null]}>
+            <Text style={[styles.chipText, filter === item.key ? styles.chipTextOn : null]}>
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
       </View>
-    </View>
+
+      {error ? <Notice tone="error">{error}</Notice> : null}
+
+      <LockNestCard>
+        {loading ? (
+          <Text style={styles.empty}>Loading…</Text>
+        ) : visible.length === 0 ? (
+          <Text style={styles.empty}>No events here yet.</Text>
+        ) : (
+          visible.map((event, index) => (
+            <View key={event.id} style={index > 0 ? styles.divider : null}>
+              <EventRow
+                event={event}
+                onPress={
+                  event.event_type === EVENT_TYPES.INTRUDER_DETECTED
+                    ? () => openIntruder(event)
+                    : undefined
+                }
+              />
+            </View>
+          ))
+        )}
+      </LockNestCard>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: spacing.xl,
-    paddingTop: 28,
-    paddingBottom: 24,
-  },
-  eventCard: {
-    marginBottom: 12,
-  },
-  eventRow: {
+  filters: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
   },
-  marker: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginTop: 6,
-    marginRight: 12,
+  chip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  blue: {backgroundColor: colors.primary},
-  green: {backgroundColor: colors.green},
-  red: {backgroundColor: colors.red},
-  purple: {backgroundColor: colors.purple},
-  meta: {
-    flex: 1,
+  chipOn: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  title: {
+  chipText: {
     color: colors.text,
-    fontSize: 16,
     fontWeight: '700',
-  },
-  detail: {
-    color: colors.textMuted,
-    marginTop: 4,
     fontSize: 13,
+  },
+  chipTextOn: {
+    color: '#04101d',
+  },
+  divider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  empty: {
+    color: colors.textMuted,
+    paddingVertical: 12,
+    textAlign: 'center',
   },
 });

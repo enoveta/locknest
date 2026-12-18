@@ -155,7 +155,7 @@ export async function addGuestAllowedApp(
 ): Promise<number> {
   const result = await database.execute(
     `
-      INSERT INTO guest_allowed_apps (
+      INSERT OR IGNORE INTO guest_allowed_apps (
         guest_session_id,
         package_name
       )

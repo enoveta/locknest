@@ -14,12 +14,13 @@ export async function createProtectedApp(
   userId: number,
   packageName: string,
   appName: string,
+  isLocked = true,
 ): Promise<number> {
   const now = new Date().toISOString();
 
   const result = await database.execute(
     `
-      INSERT INTO protected_apps (
+      INSERT OR IGNORE INTO protected_apps (
         user_id,
         package_name,
         app_name,
@@ -27,10 +28,16 @@ export async function createProtectedApp(
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, 1, ?, ?);
+      VALUES (?, ?, ?, ?, ?, ?);
     `,
-    [userId, packageName, appName, now, now],
+    [userId, packageName, appName, isLocked ? 1 : 0, now, now],
   );
+
+  if (result.rowsAffected === 0) {
+    // Already stored (for example by a parallel load): return that row's id.
+    const existing = await getProtectedAppByPackageName(userId, packageName);
+    return existing?.id ?? 0;
+  }
 
   return result.insertId ?? 0;
 }

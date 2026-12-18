@@ -14,10 +14,12 @@ describe('installedAppsService native bridge', () => {
     delete NativeModules.InstalledApps;
   });
 
-  it('does not call native code when the Android bridge is missing', async () => {
+  it('falls back to the 15-app catalog when the Android bridge is missing (Expo Go)', async () => {
     Platform.OS = 'android';
     expect(isInstalledAppsBridgeAvailable()).toBe(false);
-    await expect(listInstalledApps()).resolves.toEqual([]);
+    const apps = await listInstalledApps();
+    expect(apps).toHaveLength(15);
+    expect(apps).toContainEqual({packageName: 'com.whatsapp', appName: 'WhatsApp'});
     expect(() => clearPendingLockedPackage()).not.toThrow();
   });
 
