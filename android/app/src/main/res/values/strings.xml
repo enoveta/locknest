@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">LockNest</string>
+  <string name="app_name">LockNest</string>
+  <string name="locknest_accessibility_description">LockNest uses this to see which app you open, so it can ask for your passcode before a locked app opens. LockNest does not read or collect anything you type or see.</string>
+  <string name="locknest_accessibility_summary">Asks for your passcode before locked apps open</string>
 </resources>

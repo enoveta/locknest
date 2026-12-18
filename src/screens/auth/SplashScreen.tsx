@@ -1,29 +1,52 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { LockNestLogo } from '../../components/LockNestLogo';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
 import { colors, radii, sharedStyles, spacing, typography } from '../../theme';
+import { hasPasscode, isOnboardingComplete } from '../../services/authService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
+const MIN_SPLASH_MS = 300;
+
 export function SplashScreen({ navigation }: Props) {
   useEffect(() => {
-    const timer = setTimeout(() => {
-      navigation.replace('Onboarding');
-    }, 1200);
+    let active = true;
+    const started = Date.now();
 
-    return () => clearTimeout(timer);
+    // First launch → onboarding; set up but no passcode → create one;
+    // otherwise ask for the passcode to open LockNest.
+    Promise.all([isOnboardingComplete(), hasPasscode()])
+      .catch(() => [false, false] as const)
+      .then(([onboarded, passcodeSet]) => {
+        const wait = Math.max(0, MIN_SPLASH_MS - (Date.now() - started));
+        setTimeout(() => {
+          if (!active) {
+            return;
+          }
+          if (!onboarded) {
+            navigation.replace('Onboarding');
+          } else if (!passcodeSet) {
+            navigation.replace('Passcode', { mode: 'create' });
+          } else {
+            navigation.replace('Passcode', { mode: 'unlock' });
+          }
+        }, wait);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [navigation]);
 
   return (
     <View style={sharedStyles.container}>
       <View style={styles.screen}>
-        <View style={styles.logoWrap}>
-          <View style={styles.logoBadge}>
-            <Text style={styles.logoMark}>L</Text>
-          </View>
-        </View>
-        <Text style={styles.title}>LOCKNEST</Text>
+        <LockNestLogo size={150} />
+        <Text style={styles.title}>
+          Lock<Text style={styles.titleAccent}>Nest</Text>
+        </Text>
         <Text style={styles.tagline}>YOUR WORLD. SECURED.</Text>
         <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
       </View>
@@ -39,38 +62,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     paddingHorizontal: spacing.xl,
   },
-  logoWrap: {
-    width: 120,
-    height: 120,
-    borderRadius: 30,
-    backgroundColor: 'rgba(77, 163, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(77, 163, 255, 0.3)',
-    shadowColor: colors.primary,
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 8,
-  },
-  logoBadge: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoMark: {
-    color: '#07111d',
-    fontSize: 36,
-    fontWeight: '800',
-  },
   title: {
     ...typography.title,
     color: colors.text,
-    marginTop: 24,
-    letterSpacing: 2,
+    marginTop: 20,
+    letterSpacing: 0.5,
+  },
+  titleAccent: {
+    color: colors.amber,
   },
   tagline: {
     marginTop: 10,

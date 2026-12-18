@@ -1,41 +1,25 @@
-import * as Keychain from 'react-native-keychain';
+import * as SecureStore from 'expo-secure-store';
 
+// expo-secure-store keeps values in the Android Keystore / iOS Keychain and
+// works in Expo Go as well as in the LockNest APK.
 const PASSCODE_SERVICE = 'com.locknest.passcode';
 const DEVICE_SERVICE = 'com.locknest.device';
 const ONBOARDING_SERVICE = 'com.locknest.onboarding';
 
-const AUTHENTICATION_PROMPT = {
-  title: 'Authenticate to access LockNest',
-  cancel: 'Cancel',
-};
-
 export async function setSecureValue(
   service: string,
-  username: string,
+  _username: string,
   value: string,
 ): Promise<void> {
-  await Keychain.setGenericPassword(username, value, {
-    service,
-    accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    authenticationPrompt: AUTHENTICATION_PROMPT,
-  });
+  await SecureStore.setItemAsync(service, value);
 }
 
-export async function getSecureValue(
-  service: string,
-): Promise<string | null> {
-  const result = await Keychain.getGenericPassword({
-    service,
-    authenticationPrompt: AUTHENTICATION_PROMPT,
-  });
-  if (!result) {
-    return null;
-  }
-  return result.password;
+export async function getSecureValue(service: string): Promise<string | null> {
+  return SecureStore.getItemAsync(service);
 }
 
 export async function deleteSecureValue(service: string): Promise<void> {
-  await Keychain.resetGenericPassword({service});
+  await SecureStore.deleteItemAsync(service);
 }
 
 export const secureKeys = {

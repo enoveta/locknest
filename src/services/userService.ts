@@ -29,7 +29,23 @@ export async function getOrCreateDeviceId(): Promise<string> {
   return deviceId;
 }
 
-export async function ensureLocalUser(): Promise<User> {
+let localUserPromise: Promise<User> | null = null;
+
+/**
+ * Returns this device's LockNest user, creating it on first launch. Screens
+ * call this at the same time, so the work is shared through one promise.
+ */
+export function ensureLocalUser(): Promise<User> {
+  if (!localUserPromise) {
+    localUserPromise = loadOrCreateLocalUser().catch(error => {
+      localUserPromise = null;
+      throw error;
+    });
+  }
+  return localUserPromise;
+}
+
+async function loadOrCreateLocalUser(): Promise<User> {
   const deviceId = await getOrCreateDeviceId();
   const existing = await getUserByDeviceId(deviceId);
   if (existing) {

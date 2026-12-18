@@ -5,126 +5,141 @@ import {
   getActiveGuestSession,
   getGuestAllowedApps,
   removeGuestAllowedApp,
+  type GuestSession,
 } from '../database/repositories/guestSessionRepository';
 import {createSecurityEvent} from '../database/repositories/securityRepository';
 import {findCatalogApp} from '../constants/apps';
 import {EVENT_TYPES} from '../constants/events';
-import {syncAccessPolicy} from './installedAppsService';
+import {syncNativeBlocker} from './nativeBlockerSync';
+import {deactivateStayMode} from './stayModeService';
 
-const DEFAULT_GUEST_ALLOWED = ['Phone', 'Messages', 'Chrome'];
+export const DEFAULT_GUEST_ALLOWED = ['Phone', 'Messages', 'Chrome'];
+export const DEFAULT_GUEST_MINUTES = 240;
+
+export type GuestSessionInfo = {
+  session: GuestSession;
+  allowedNames: string[];
+  allowedPackages: string[];
+  expiresAt: string | null;
+};
 
 function expiresInMinutes(minutes: number): string {
   return new Date(Date.now() + minutes * 60 * 1000).toISOString();
 }
 
-export async function isGuestModeActive(userId: number): Promise<boolean> {
-  const session = await getActiveGuestSession(userId);
-  if (session?.expires_at && new Date(session.expires_at).getTime() <= Date.now()) {
-    await endActiveGuestSession(userId);
-    await syncAccessPolicy(null, []);
-    return false;
-  }
-  if (!session) {
-    await syncAccessPolicy(null, []);
-  }
-  return Boolean(session);
+function toPackage(nameOrPackage: string): string {
+  return findCatalogApp(nameOrPackage)?.packageName ?? nameOrPackage;
 }
 
-export async function getGuestSessionInfo(userId: number) {
+function toName(nameOrPackage: string): string {
+  return findCatalogApp(nameOrPackage)?.name ?? nameOrPackage;
+}
+
+/** Ends the session when its time is up, and records that it ended. */
+async function activeSessionOrExpire(userId: number): Promise<GuestSession | null> {
   const session = await getActiveGuestSession(userId);
   if (!session) {
-    await syncAccessPolicy(null, []);
     return null;
   }
   if (session.expires_at && new Date(session.expires_at).getTime() <= Date.now()) {
     await endActiveGuestSession(userId);
-    await syncAccessPolicy(null, []);
+    // Not awaited: this can run inside a blocker sync, which then repeats.
+    void syncNativeBlocker(userId);
+    await createSecurityEvent(
+      userId,
+      EVENT_TYPES.GUEST_DEACTIVATED,
+      undefined,
+      'Guest Mode ended: time is up',
+    );
+    return null;
+  }
+  return session;
+}
+
+export async function isGuestModeActive(userId: number): Promise<boolean> {
+  return Boolean(await activeSessionOrExpire(userId));
+}
+
+export async function getGuestSessionInfo(
+  userId: number,
+): Promise<GuestSessionInfo | null> {
+  const session = await activeSessionOrExpire(userId);
+  if (!session) {
     return null;
   }
 
   const allowed = await getGuestAllowedApps(session.id);
-  await syncAccessPolicy(
-    'guest',
-    allowed.map(row => row.package_name),
-  );
+  const allowedPackages = allowed.map(row => row.package_name);
   return {
     session,
-    allowedNames: allowed.map(
-      row => findCatalogApp(row.package_name)?.name ?? row.package_name,
-    ),
+    allowedPackages,
+    allowedNames: allowedPackages.map(toName),
+    expiresAt: session.expires_at,
   };
 }
 
 export async function activateGuestMode(
   userId: number,
   allowedNames: string[] = DEFAULT_GUEST_ALLOWED,
-  durationMinutes = 240,
+  durationMinutes = DEFAULT_GUEST_MINUTES,
 ): Promise<void> {
+  await deactivateStayMode(userId);
   await endActiveGuestSession(userId);
   const sessionId = await createGuestSession(userId, expiresInMinutes(durationMinutes));
 
-  for (const name of allowedNames) {
-    const catalog = findCatalogApp(name);
-    await addGuestAllowedApp(
-      sessionId,
-      catalog?.packageName ?? name.toLowerCase(),
-    );
+  const packages = [...new Set(allowedNames.map(toPackage))];
+  for (const packageName of packages) {
+    await addGuestAllowedApp(sessionId, packageName);
   }
-  await syncAccessPolicy(
-    'guest',
-    allowedNames.map(name => findCatalogApp(name)?.packageName ?? name),
-  );
+  await syncNativeBlocker(userId);
 
   await createSecurityEvent(
     userId,
     EVENT_TYPES.GUEST_ACTIVATED,
     undefined,
-    'Guest Mode enabled',
+    `Guest Mode enabled for ${durationLabel(durationMinutes)}`,
   );
 }
 
-export async function deactivateGuestMode(userId: number): Promise<void> {
+export async function deactivateGuestMode(userId: number): Promise<boolean> {
+  const session = await getActiveGuestSession(userId);
+  if (!session) {
+    return false;
+  }
   await endActiveGuestSession(userId);
-  await syncAccessPolicy(null, []);
+  await syncNativeBlocker(userId);
   await createSecurityEvent(
     userId,
     EVENT_TYPES.GUEST_DEACTIVATED,
     undefined,
     'Guest Mode disabled',
   );
+  return true;
 }
 
-export async function addGuestAllowed(
+/** Adds or removes an app while a session is running. */
+export async function setGuestAppAllowed(
   userId: number,
   appName: string,
+  allowed: boolean,
 ): Promise<void> {
-  let session = await getActiveGuestSession(userId);
-  if (!session) {
-    await activateGuestMode(userId);
-    session = await getActiveGuestSession(userId);
-  }
+  const session = await activeSessionOrExpire(userId);
   if (!session) {
     return;
   }
-
-  const catalog = findCatalogApp(appName);
-  await addGuestAllowedApp(
-    session.id,
-    catalog?.packageName ?? appName.toLowerCase(),
-  );
+  if (allowed) {
+    await addGuestAllowedApp(session.id, toPackage(appName));
+  } else {
+    await removeGuestAllowedApp(session.id, toPackage(appName));
+  }
+  const rows = await getGuestAllowedApps(session.id);
+  await syncNativeBlocker(userId);
 }
 
-export async function removeGuestAllowed(
-  userId: number,
-  appName: string,
-): Promise<void> {
-  const session = await getActiveGuestSession(userId);
-  if (!session) {
-    return;
+export function durationLabel(minutes: number): string {
+  if (minutes < 60) {
+    return `${minutes} min`;
   }
-  const catalog = findCatalogApp(appName);
-  await removeGuestAllowedApp(
-    session.id,
-    catalog?.packageName ?? appName.toLowerCase(),
-  );
+  const hours = minutes / 60;
+  return `${hours} hour${hours === 1 ? '' : 's'}`;
 }

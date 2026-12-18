@@ -1,5 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import {
+  NavigationContainer,
+  DarkTheme,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
 import { SplashScreen } from '../screens/auth/SplashScreen';
@@ -15,97 +20,150 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { VoiceAssistantScreen } from '../screens/voice/VoiceAssistantScreen';
 import { AppLockedScreen } from '../screens/appLock/AppLockedScreen';
-import { hasPasscode, isOnboardingComplete } from '../services/authService';
-import { clearPendingLockedPackage, getPendingLockedPackage } from '../services/installedAppsService';
+import {
+  clearPendingLockedPackage,
+  getPendingLockedPackage,
+  getAppLabel,
+  isInstalledAppsBridgeAvailable,
+} from '../services/installedAppsService';
+import { getStayInfo } from '../services/stayModeService';
+import { hasPasscode } from '../services/authService';
+import { ensureLocalUser } from '../services/userService';
+import { saveNativeLockEvents, syncNativeBlocker } from '../services/nativeBlockerSync';
+import { appEmoji } from '../services/appLockService';
+import type { PasscodeParams } from '../types/navigation';
+import { colors } from '../theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+/** LockNest locks itself again after being in the background this long. */
+const RELOCK_AFTER_MS = 15_000;
+/** Screens that are already locked, or come before the passcode exists. */
+const UNLOCKED_SAFE = new Set(['Splash', 'Onboarding', 'Passcode', 'Intruder']);
+
+/**
+ * The screen LockNest must open on, if any: in Stay Mode (APK only) the
+ * passcode to leave it; otherwise the passcode for an app the blocker stopped.
+ */
+async function lockScreenParams(): Promise<PasscodeParams | null> {
+  if (isInstalledAppsBridgeAvailable()) {
+    const user = await ensureLocalUser();
+    // Stay Mode may have been ended on the Android lock screen.
+    await saveNativeLockEvents(user.id).catch(() => undefined);
+    const stay = await getStayInfo(user.id);
+    if (stay) {
+      clearPendingLockedPackage();
+      return {
+        mode: 'stayExit',
+        packageName: stay.packageName,
+        appName: stay.appName,
+        emoji: appEmoji(stay.appName),
+      };
+    }
+  }
+  return pendingPasscodeParams();
+}
+
+/** The passcode screen for an app the Android blocker stopped, if any. */
+async function pendingPasscodeParams(): Promise<PasscodeParams | null> {
+  const packageName = await getPendingLockedPackage().catch(() => null);
+  if (!packageName) {
+    return null;
+  }
+  const appName = await getAppLabel(packageName);
+  return {
+    mode: 'app',
+    packageName,
+    appName,
+    emoji: appEmoji(appName ?? packageName),
+    fromBlocker: true,
+  };
+}
+
+const navigationTheme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.background, card: colors.background },
+};
 
 export function AppNavigator() {
-  const [hasSeenOnboarding, setHasSeenOnboarding] = useState(false);
-  const [hasPasscodeValue, setHasPasscodeValue] = useState(false);
-  const [isBooting, setIsBooting] = useState(true);
-  const [pendingLockedPackage, setPendingLockedPackage] = useState<string | null>(null);
+  // In the LockNest APK, the Android blocker opens LockNest with the package
+  // the user tried to open. Ask for the passcode for that app straight away.
+  const [pending, setPending] = useState<PasscodeParams | null | undefined>(undefined);
+  const backgroundSince = useRef<number | null>(null);
 
   useEffect(() => {
-    let active = true;
-
-    Promise.all([isOnboardingComplete(), hasPasscode(), getPendingLockedPackage()])
-      .then(([onboardingComplete, passcodeExists, pendingPackage]) => {
-        if (!active) {
-          return;
-        }
-
-        setHasSeenOnboarding(onboardingComplete);
-        setHasPasscodeValue(passcodeExists);
-        setPendingLockedPackage(pendingPackage);
-        setIsBooting(false);
-      })
-      .catch(error => {
-        console.warn('Failed to resolve app boot state:', error);
-        if (active) {
-          setIsBooting(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
+    lockScreenParams()
+      .then(params => setPending(params))
+      .catch(() => setPending(null));
+    // Make sure the Android blocker matches what is saved.
+    ensureLocalUser()
+      .then(user => syncNativeBlocker(user.id))
+      .catch(() => undefined);
   }, []);
 
-  const initialRouteName = useMemo(() => {
-    if (isBooting) {
-      return 'Splash';
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'background') {
+        backgroundSince.current = Date.now();
+        return;
+      }
+      if (state !== 'active') return;
+      const awayFor = backgroundSince.current ? Date.now() - backgroundSince.current : 0;
+      backgroundSince.current = null;
+      void onReturn(awayFor);
+    });
+    return () => subscription.remove();
+  }, []);
+
+  async function onReturn(awayFor: number) {
+    if (!navigationRef.isReady()) return;
+    ensureLocalUser()
+      .then(user => syncNativeBlocker(user.id))
+      .catch(() => undefined);
+
+    // Stay Mode, or someone opened a locked app while LockNest was in the background.
+    const params = await lockScreenParams().catch(() => null);
+    if (params) {
+      const route = navigationRef.getCurrentRoute();
+      const showing = route?.name === 'Passcode' &&
+        (route.params as PasscodeParams | undefined)?.mode === params.mode &&
+        params.mode === 'stayExit';
+      const inIntruder = route?.name === 'Intruder';
+      if (!showing && !inIntruder) {
+        clearPendingLockedPackage();
+        navigationRef.reset({ index: 0, routes: [{ name: 'Passcode', params }] });
+      }
+      return;
     }
 
-    if (!hasSeenOnboarding) {
-      return 'Onboarding';
+    // Lock LockNest again after a while away.
+    const current = navigationRef.getCurrentRoute()?.name;
+    if (awayFor >= RELOCK_AFTER_MS && current && !UNLOCKED_SAFE.has(current) && (await hasPasscode())) {
+      navigationRef.reset({ index: 0, routes: [{ name: 'Passcode', params: { mode: 'unlock' } }] });
     }
+  }
 
-    if (!hasPasscodeValue) {
-      return 'Passcode';
-    }
-
-    return pendingLockedPackage ? 'Passcode' : 'Dashboard';
-  }, [hasPasscodeValue, hasSeenOnboarding, isBooting, pendingLockedPackage]);
+  if (pending === undefined) {
+    return null;
+  }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
       <Stack.Navigator
-        initialRouteName={initialRouteName}
+        initialRouteName={pending ? 'Passcode' : 'Splash'}
         screenOptions={{
           headerShown: false,
           animation: 'slide_from_right',
-          contentStyle: {backgroundColor: '#07111d'},
+          contentStyle: { backgroundColor: colors.background },
         }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
-        <Stack.Screen name="Onboarding">
-          {props => (
-            <OnboardingScreen
-              {...props}
-              onComplete={() => {
-                setHasSeenOnboarding(true);
-                setHasPasscodeValue(false);
-              }}
-            />
-          )}
-        </Stack.Screen>
-        <Stack.Screen name="Passcode">
-          {props => (
-            <PasscodeScreen
-              {...props}
-              mode={pendingLockedPackage ? 'unlock' : 'create'}
-              pendingPackage={pendingLockedPackage}
-              onComplete={() => {
-                setHasPasscodeValue(true);
-                setIsBooting(false);
-                if (pendingLockedPackage) {
-                  clearPendingLockedPackage();
-                  setPendingLockedPackage(null);
-                }
-              }}
-            />
-          )}
-        </Stack.Screen>
+        <Stack.Screen name="Onboarding" component={OnboardingScreen} />
+        <Stack.Screen
+          name="Passcode"
+          component={PasscodeScreen}
+          initialParams={pending ?? undefined}
+        />
         <Stack.Screen name="Dashboard" component={DashboardScreen} />
         <Stack.Screen name="AppLock" component={AppLockScreen} />
         <Stack.Screen name="AppLocked" component={AppLockedScreen} />

@@ -1,85 +1,107 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
 import { LockNestButton } from '../../components/LockNestButton';
-import { colors, sharedStyles, spacing, typography } from '../../theme';
+import { Screen } from '../../components/Screen';
+import { colors, typography } from '../../theme';
 import { markOnboardingComplete } from '../../services/authService';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'> & {
-  onComplete?: () => void;
-};
+type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'>;
 
 const slides = [
   {
+    icon: '🛡️',
+    label: 'WELCOME',
     title: 'Secure.',
     body: 'Keep your private apps protected from unauthorized access.',
   },
   {
+    icon: '🔒',
+    label: 'APP LOCK',
     title: 'Private.',
-    body: 'Lock sensitive content behind your personal passcode and secure storage.',
+    body: 'Lock sensitive apps behind your personal passcode and secure storage.',
   },
   {
+    icon: '👥',
+    label: 'GUEST & STAY MODE',
     title: 'Peace of mind.',
-    body: 'Stay in control with monitoring, guest mode, and smart app protection.',
+    body: 'Lend your phone safely: choose which apps a guest can open and for how long.',
   },
 ];
 
-export function OnboardingScreen({ navigation, onComplete }: Props) {
-  const goNext = async () => {
+export function OnboardingScreen({ navigation }: Props) {
+  const [index, setIndex] = useState(0);
+  const slide = slides[index];
+  const isLast = index === slides.length - 1;
+
+  const finish = async () => {
     try {
       await markOnboardingComplete();
     } catch (error) {
       console.warn('Failed to mark onboarding complete:', error);
     }
-
-    onComplete?.();
     navigation.replace('Passcode', { mode: 'create' });
   };
 
   return (
-    <View style={sharedStyles.container}>
-      <View style={styles.container}>
-        <View style={styles.preview}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>🔒</Text>
-          </View>
-        </View>
-
-        <View style={styles.meta}>
-          <Text style={styles.label}>WELCOME</Text>
-          <Text style={styles.title}>{slides[1].title}</Text>
-          <Text style={styles.body}>{slides[1].body}</Text>
-        </View>
-
-        <View style={styles.dots}>
-          {slides.map((_, index) => (
-            <View
-              key={index}
-              style={[styles.dot, index === 1 ? styles.dotActive : null]}
-            />
-          ))}
-        </View>
-
-        <LockNestButton title="Get Started" onPress={goNext} />
+    <Screen contentStyle={styles.container}>
+      <View style={styles.topRow}>
+        {!isLast ? (
+          <Pressable onPress={finish} hitSlop={12}>
+            <Text style={styles.skip}>Skip</Text>
+          </Pressable>
+        ) : null}
       </View>
-    </View>
+
+      <View style={styles.preview}>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{slide.icon}</Text>
+        </View>
+      </View>
+
+      <View style={styles.meta}>
+        <Text style={styles.label}>{slide.label}</Text>
+        <Text style={styles.title}>{slide.title}</Text>
+        <Text style={styles.body}>{slide.body}</Text>
+      </View>
+
+      <View style={styles.dots}>
+        {slides.map((item, dotIndex) => (
+          <Pressable
+            key={item.title}
+            onPress={() => setIndex(dotIndex)}
+            hitSlop={8}
+            style={[styles.dot, dotIndex === index ? styles.dotActive : null]}
+          />
+        ))}
+      </View>
+
+      <LockNestButton
+        title={isLast ? 'Get Started' : 'Next'}
+        onPress={isLast ? finish : () => setIndex(current => current + 1)}
+      />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.xl,
-    paddingTop: 80,
-    paddingBottom: 40,
     justifyContent: 'space-between',
+    paddingBottom: 32,
+  },
+  topRow: {
+    height: 24,
+    alignItems: 'flex-end',
+  },
+  skip: {
+    color: colors.textMuted,
+    fontSize: 15,
+    fontWeight: '600',
   },
   preview: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 20,
   },
   badge: {
     width: 180,

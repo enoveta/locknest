@@ -21,7 +21,7 @@ export async function createUserSettings(
 
   const result = await database.execute(
     `
-      INSERT INTO user_settings (
+      INSERT OR IGNORE INTO user_settings (
         user_id,
         display_name,
         biometric_enabled,

@@ -5,7 +5,8 @@ import type { RootStackParamList } from '../../types/navigation';
 import { LockNestButton } from '../../components/LockNestButton';
 import { LockNestCard } from '../../components/LockNestCard';
 import { LockNestHeader } from '../../components/LockNestHeader';
-import { colors, sharedStyles, spacing } from '../../theme';
+import { colors } from '../../theme';
+import { Screen } from '../../components/Screen';
 import { ensureLocalUser } from '../../services/userService';
 import { loadLatestIntruderPhoto } from '../../services/intruderCaptureService';
 import { toFileUri } from '../../utils/unlockPolicy';
@@ -13,14 +14,16 @@ import { toFileUri } from '../../utils/unlockPolicy';
 type Props = NativeStackScreenProps<RootStackParamList, 'Intruder'>;
 
 export function IntruderDetectedScreen({ navigation, route }: Props) {
-  const [photoPath, setPhotoPath] = useState(route.params?.photoPath);
+  const lockedOut = route.params?.lockedOut ?? false;
+  const retry = route.params?.retry;
   const cameraError = route.params?.cameraError;
+  const [photoPath, setPhotoPath] = useState(route.params?.photoPath);
 
   useEffect(() => {
-    if (photoPath) {
+    // Opened from the Dashboard alert: show the newest stored photo.
+    if (photoPath || lockedOut || cameraError) {
       return;
     }
-
     ensureLocalUser()
       .then(user => loadLatestIntruderPhoto(user.id))
       .then(path => {
@@ -29,48 +32,58 @@ export function IntruderDetectedScreen({ navigation, route }: Props) {
         }
       })
       .catch(() => undefined);
-  }, [photoPath]);
+  }, [cameraError, lockedOut, photoPath]);
 
   return (
-    <View style={sharedStyles.container}>
-      <View style={styles.container}>
-        <LockNestHeader title="Intruder Detected" subtitle="Security notice" onBack={() => navigation.goBack()} />
+    <Screen scroll>
+      <LockNestHeader
+        title="Intruder Detected"
+        subtitle="Security notice"
+        onBack={lockedOut ? undefined : () => navigation.goBack()}
+      />
 
-        <LockNestCard variant="accent" style={styles.hero}>
-          <Text style={styles.badge}>ALERT</Text>
-          <Text style={styles.title}>Unauthorized access attempt</Text>
-          <Text style={styles.meta}>LockNest recorded a failed unlock sequence and flagged suspicious activity for review.</Text>
-        </LockNestCard>
+      <LockNestCard variant="accent" style={styles.hero}>
+        <Text style={styles.badge}>ALERT</Text>
+        <Text style={styles.title}>Unauthorized access attempt</Text>
+        <Text style={styles.meta}>
+          Too many wrong passcodes were entered. LockNest recorded the attempt
+          {photoPath ? ' and took a photo with the front camera.' : '.'}
+        </Text>
+      </LockNestCard>
 
-        <LockNestCard style={styles.details}>
-          <Text style={styles.label}>Status</Text>
-          <Text style={styles.value}>Monitoring active. Access remains blocked.</Text>
-          <Text style={styles.label}>Evidence</Text>
-          {photoPath ? (
-            <Image source={{uri: toFileUri(photoPath)}} style={styles.photo} />
-          ) : (
-            <Text style={styles.value}>
-              {cameraError ?? 'No photo was stored. Event timestamps are still saved.'}
-            </Text>
-          )}
-        </LockNestCard>
+      <LockNestCard style={styles.details}>
+        <Text style={styles.label}>Status</Text>
+        <Text style={styles.value}>
+          {lockedOut ? 'Access is still blocked.' : 'The attempt is saved in Security Events.'}
+        </Text>
+        <Text style={styles.label}>Evidence</Text>
+        {photoPath ? (
+          <Image source={{ uri: toFileUri(photoPath) }} style={styles.photo} resizeMode="cover" />
+        ) : (
+          <Text style={styles.value}>
+            {cameraError ?? 'No photo was stored. The time of the attempt is still saved.'}
+          </Text>
+        )}
+      </LockNestCard>
 
-        <View style={styles.actions}>
-          <LockNestButton title="Review Events" onPress={() => navigation.navigate('SecurityEvents')} />
-          <LockNestButton title="Go to Dashboard" variant="secondary" onPress={() => navigation.navigate('Dashboard')} />
-        </View>
+      <View style={styles.actions}>
+        {lockedOut ? (
+          <LockNestButton
+            title="Try passcode again"
+            onPress={() => navigation.replace('Passcode', retry ?? { mode: 'unlock' })}
+          />
+        ) : (
+          <>
+            <LockNestButton title="Review Events" onPress={() => navigation.navigate('SecurityEvents')} />
+            <LockNestButton title="Go to Dashboard" variant="secondary" onPress={() => navigation.navigate('Dashboard')} />
+          </>
+        )}
       </View>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: spacing.xl,
-    paddingTop: 28,
-    paddingBottom: 24,
-  },
   hero: {
     marginBottom: 16,
   },

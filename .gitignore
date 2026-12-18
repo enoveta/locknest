@@ -84,3 +84,8 @@ yarn-error.log
 
 # Expo
 .expo/
+
+# Built APKs and local recordings
+dist/
+screen record video/
+web-dist/

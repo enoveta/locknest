@@ -7,12 +7,15 @@ export const EVENT_TYPES = {
   GUEST_DEACTIVATED: 'GUEST_DEACTIVATED',
   UNLOCK_FAILED: 'UNLOCK_FAILED',
   INTRUDER_DETECTED: 'INTRUDER_DETECTED',
+  PASSCODE_CHANGED: 'PASSCODE_CHANGED',
+  LOCKNEST_PAUSED: 'LOCKNEST_PAUSED',
+  LOCKNEST_RESUMED: 'LOCKNEST_RESUMED',
 } as const;
 
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
 export const PROFILE = {
-  displayName: 'Imfurayase Christian',
-  company: 'Enovela Inc.',
+  displayName: 'LockNest User',
+  company: 'Enoveta Inc.',
   tagline: 'Your World. Secured.',
 } as const;

@@ -27,8 +27,23 @@ export async function savePasscode(passcode: string): Promise<void> {
   await setSecureValue(
     secureKeys.PASSCODE_SERVICE,
     'passcode',
-    JSON.stringify({salt, hash}),
+    JSON.stringify({salt, hash, length: passcode.length}),
   );
+}
+
+/**
+ * How many digits the passcode has, so the keypad can unlock as soon as the
+ * last digit is typed. Null for passcodes saved before this was recorded.
+ */
+export async function getPasscodeLength(): Promise<number | null> {
+  const stored = await getSecureValue(secureKeys.PASSCODE_SERVICE);
+  if (!stored) return null;
+  try {
+    const parsed = JSON.parse(stored) as {length?: number};
+    return typeof parsed.length === 'number' ? parsed.length : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyPasscode(passcode: string): Promise<boolean> {
@@ -38,8 +53,17 @@ export async function verifyPasscode(passcode: string): Promise<boolean> {
   }
 
   try {
-    const parsed = JSON.parse(stored) as {salt: string; hash: string};
-    return hashPasscode(passcode, parsed.salt) === parsed.hash;
+    const parsed = JSON.parse(stored) as {salt: string; hash: string; length?: number};
+    const ok = hashPasscode(passcode, parsed.salt) === parsed.hash;
+    if (ok && typeof parsed.length !== 'number') {
+      // Older saves lack the length that lets the keypad unlock straight away.
+      await setSecureValue(
+        secureKeys.PASSCODE_SERVICE,
+        'passcode',
+        JSON.stringify({...parsed, length: passcode.length}),
+      ).catch(() => undefined);
+    }
+    return ok;
   } catch {
     return false;
   }
@@ -56,4 +80,28 @@ export async function isOnboardingComplete(): Promise<boolean> {
 
 export async function markOnboardingComplete(): Promise<void> {
   await setSecureValue(secureKeys.ONBOARDING_SERVICE, 'onboarding', '1');
+}
+
+/**
+ * The saved passcode check (salt and hash, never the passcode) for the
+ * Android lock screen, which checks the passcode without the app.
+ */
+export async function getPasscodeVerifier(): Promise<{
+  salt: string;
+  hash: string;
+  length: number | null;
+} | null> {
+  const stored = await getSecureValue(secureKeys.PASSCODE_SERVICE);
+  if (!stored) return null;
+  try {
+    const parsed = JSON.parse(stored) as {salt?: string; hash?: string; length?: number};
+    if (!parsed.salt || !parsed.hash) return null;
+    return {
+      salt: parsed.salt,
+      hash: parsed.hash,
+      length: typeof parsed.length === 'number' ? parsed.length : null,
+    };
+  } catch {
+    return null;
+  }
 }

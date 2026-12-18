@@ -22,7 +22,7 @@ export async function createLockSettings(
 
   const result = await database.execute(
     `
-      INSERT INTO lock_settings (
+      INSERT OR IGNORE INTO lock_settings (
         protected_app_id,
         auth_method,
         biometric_enabled,

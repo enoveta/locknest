@@ -108,8 +108,46 @@ export async function getLatestEvidence(userId: number) {
   return getLatestIntruderEvidence(userId);
 }
 
+export async function recordPasscodeChanged(userId: number): Promise<void> {
+  await createSecurityEvent(
+    userId,
+    EVENT_TYPES.PASSCODE_CHANGED,
+    undefined,
+    'Passcode changed',
+  );
+}
+
+export type EventTone = 'blue' | 'green' | 'red' | 'purple' | 'amber' | 'gray';
+
+/** Colour used for an event's marker. */
+export function eventTone(eventType: string): EventTone {
+  switch (eventType) {
+    case EVENT_TYPES.INTRUDER_DETECTED:
+    case EVENT_TYPES.UNLOCK_FAILED:
+      return 'red';
+    case EVENT_TYPES.APP_LOCKED:
+      return 'blue';
+    case EVENT_TYPES.APP_UNLOCKED:
+      return 'amber';
+    case EVENT_TYPES.STAY_ACTIVATED:
+    case EVENT_TYPES.GUEST_ACTIVATED:
+      return 'green';
+    case EVENT_TYPES.STAY_DEACTIVATED:
+    case EVENT_TYPES.GUEST_DEACTIVATED:
+      return 'purple';
+    case EVENT_TYPES.LOCKNEST_PAUSED:
+      return 'amber';
+    case EVENT_TYPES.LOCKNEST_RESUMED:
+      return 'blue';
+    default:
+      return 'gray';
+  }
+}
+
 export function eventLabel(eventType: string): string {
   switch (eventType) {
+    case EVENT_TYPES.PASSCODE_CHANGED:
+      return 'Passcode changed';
     case EVENT_TYPES.INTRUDER_DETECTED:
       return 'Intruder detected';
     case EVENT_TYPES.UNLOCK_FAILED:
@@ -126,7 +164,11 @@ export function eventLabel(eventType: string): string {
       return 'Guest mode enabled';
     case EVENT_TYPES.GUEST_DEACTIVATED:
       return 'Guest mode disabled';
+    case EVENT_TYPES.LOCKNEST_PAUSED:
+      return 'LockNest paused';
+    case EVENT_TYPES.LOCKNEST_RESUMED:
+      return 'LockNest resumed';
     default:
-      return eventType;
+      return eventType.replace(/_/g, ' ').toLowerCase();
   }
 }

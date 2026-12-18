@@ -34,6 +34,8 @@ export type VoicePhase =
 export type VoiceCommandResult = {
   ok: boolean;
   message: string;
+  /** An app to open after replying (Stay Mode opens the app it keeps the phone in). */
+  openPackage?: string;
   navigateTo?:
     | 'StayMode'
     | 'GuestMode'
