@@ -65,6 +65,34 @@ export async function getAppLabel(packageName: string): Promise<string | undefin
   return APP_CATALOG.find(app => app.packageName === packageName)?.name;
 }
 
+const iconRequests = new Map<string, Promise<string | null>>();
+const loadedIcons = new Map<string, string | null>();
+
+/**
+ * The app's real icon as an image URI (APK only), or null in Expo Go, the
+ * browser, or when the app has no icon. Each icon is read once per run.
+ */
+export function getAppIconUri(packageName: string): Promise<string | null> {
+  const native = installedAppsModule();
+  if (!native?.getAppIcon) return Promise.resolve(null);
+  let request = iconRequests.get(packageName);
+  if (!request) {
+    request = (native.getAppIcon(packageName) as Promise<string | null>)
+      .catch(() => null)
+      .then(uri => {
+        loadedIcons.set(packageName, uri);
+        return uri;
+      });
+    iconRequests.set(packageName, request);
+  }
+  return request;
+}
+
+/** An icon already read this run (undefined if not read yet), so it shows with no flash. */
+export function peekAppIconUri(packageName: string): string | null | undefined {
+  return loadedIcons.get(packageName);
+}
+
 export async function syncLockedPackages(packages: string[]): Promise<void> {
   const native = installedAppsModule();
   if (native) {

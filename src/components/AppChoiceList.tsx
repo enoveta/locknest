@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme';
-import { appEmoji } from '../services/appLockService';
+import { AppIcon } from './AppIcon';
 import type { InstalledApp } from '../services/installedAppsService';
 
 type Props = {
@@ -28,7 +28,7 @@ export function AppChoiceList({ apps, selected, onToggle }: Props) {
               isSelected ? styles.rowSelected : null,
               pressed ? styles.pressed : null,
             ]}>
-            <Text style={styles.emoji}>{appEmoji(app.packageName)}</Text>
+            <AppIcon packageName={app.packageName} appName={app.appName} size={30} style={styles.icon} />
             <Text style={styles.name}>{app.appName}</Text>
             <View style={[styles.check, isSelected ? styles.checkOn : null]}>
               {isSelected ? <Text style={styles.checkMark}>✓</Text> : null}
@@ -61,9 +61,8 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.8,
   },
-  emoji: {
-    fontSize: 20,
-    width: 32,
+  icon: {
+    marginRight: 12,
   },
   name: {
     flex: 1,

@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
 import { LockNestButton } from '../../components/LockNestButton';
 import { LockNestCard } from '../../components/LockNestCard';
+import { AppIcon } from '../../components/AppIcon';
 import { LockNestHeader } from '../../components/LockNestHeader';
 import { Screen } from '../../components/Screen';
 import { colors } from '../../theme';
@@ -40,7 +41,7 @@ export function AppLockedScreen({ navigation, route }: Props) {
         <LockNestHeader title={appName} subtitle="Opened" onBack={() => navigation.goBack()} />
         <LockNestCard variant="accent" style={styles.hero}>
           <View style={[styles.iconWrap, styles.iconOpen]}>
-            <Text style={styles.iconText}>{emoji}</Text>
+            {packageName ? <AppIcon packageName={packageName} appName={appName} size={56} /> : <Text style={styles.iconText}>{emoji}</Text>}
           </View>
           <Text style={[styles.badge, styles.badgeOpen]}>ACCESS GRANTED</Text>
           <Text style={styles.title}>{appName} is open</Text>
@@ -61,7 +62,7 @@ export function AppLockedScreen({ navigation, route }: Props) {
 
       <LockNestCard variant="accent" style={styles.hero}>
         <View style={styles.iconWrap}>
-          <Text style={styles.iconText}>{emoji}</Text>
+          {packageName ? <AppIcon packageName={packageName} appName={appName} size={56} /> : <Text style={styles.iconText}>{emoji}</Text>}
         </View>
         <Text style={styles.badge}>{blocked ? 'BLOCKED IN GUEST MODE' : 'LOCKED APP'}</Text>
         <Text style={styles.title}>{appName}</Text>

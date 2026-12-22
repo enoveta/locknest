@@ -119,6 +119,11 @@ export function BlockerSetupPrompt() {
             One switch lets LockNest lock your apps. Android keeps this switch in Settings, so
             LockNest takes you straight to it and brings you back when it is on.
           </Text>
+          <Text style={styles.disclosure}>
+            LockNest uses Android's Accessibility service only to see the name of the app you open,
+            so it can ask for your passcode. It does not read your screen or what you type, and
+            nothing leaves your phone.
+          </Text>
 
           <View style={styles.steps}>
             <Step n={1} text="Tap “Turn on now”." />
@@ -166,6 +171,15 @@ function Step({ n, text }: { n: number; text: string }) {
 }
 
 const styles = StyleSheet.create({
+  disclosure: {
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(77,163,255,0.08)',
+  },
   dialogBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.6)',

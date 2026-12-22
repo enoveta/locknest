@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList, PasscodeMode } from '../../types/navigation';
 import { LockNestButton } from '../../components/LockNestButton';
 import { Screen } from '../../components/Screen';
+import { AppIcon } from '../../components/AppIcon';
 import { LockNestLogo } from '../../components/LockNestLogo';
 import {
   IntruderCamera,
@@ -291,7 +292,11 @@ export function PasscodeScreen({ navigation, route }: Props) {
 
       <View>
         {mode === 'app' ? (
-          <Text style={styles.appEmoji}>{emoji}</Text>
+          packageName ? (
+            <AppIcon packageName={packageName} appName={appName} size={64} style={styles.appIcon} />
+          ) : (
+            <Text style={styles.appEmoji}>{emoji}</Text>
+          )
         ) : (
           <View style={styles.logo}>
             <LockNestLogo size={76} />
@@ -357,6 +362,10 @@ const styles = StyleSheet.create({
   screen: {
     justifyContent: 'space-between',
     paddingTop: 40,
+  },
+  appIcon: {
+    alignSelf: 'center',
+    marginBottom: 10,
   },
   appEmoji: {
     fontSize: 44,

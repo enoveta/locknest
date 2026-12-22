@@ -4,7 +4,7 @@
     "slug": "locknest",
     "owner": "enovetainc",
     "scheme": "locknest",
-    "version": "1.0.6",
+    "version": "1.0.8",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -14,7 +14,13 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B1A2C"
       },
-      "versionCode": 6
+      "versionCode": 8,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.QUERY_ALL_PACKAGES"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.locknest"

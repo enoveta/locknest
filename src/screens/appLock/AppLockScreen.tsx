@@ -19,6 +19,7 @@ import { ensureLocalUser } from '../../services/userService';
 import type { ProtectedApp } from '../../database/repositories/protectedAppRepository';
 import { isInstalledAppsBridgeAvailable } from '../../services/installedAppsService';
 import { BlockerStatus } from '../../components/BlockerStatus';
+import { AppIcon } from '../../components/AppIcon';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AppLock'>;
 
@@ -199,9 +200,12 @@ export function AppLockScreen({ navigation }: Props) {
                 style={styles.appMain}
                 onPress={() => testOpen(app)}
                 accessibilityHint="Shows what happens when this app is opened">
-                <View style={styles.appIcon}>
-                  <Text style={styles.appIconText}>{appEmoji(app.package_name)}</Text>
-                </View>
+                <AppIcon
+                  packageName={app.package_name}
+                  appName={app.app_name}
+                  size={42}
+                  style={styles.appIcon}
+                />
                 <View style={styles.appMeta}>
                   <Text style={styles.appName}>{app.app_name}</Text>
                   <Text style={styles.appState}>{isLocked ? 'Protected · tap to test' : 'Not protected'}</Text>
@@ -304,16 +308,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   appIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.panelStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginRight: 12,
-  },
-  appIconText: {
-    fontSize: 20,
   },
   appMeta: {
     flex: 1,

@@ -1,6 +1,7 @@
 import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
 import {
   getLatestIntruderEvidence,
+  markEvidenceDeletedByPath,
   markOldEvidenceDeleted,
 } from '../database/repositories/securityRepository';
 import {recordIntruderEvidence} from './securityService';
@@ -82,4 +83,15 @@ export async function loadLatestIntruderPhoto(
 ): Promise<string | undefined> {
   const evidence = await getLatestIntruderEvidence(userId);
   return evidence?.file_path;
+}
+
+/** Deletes an intruder photo from the phone and from LockNest's records. */
+export async function removeIntruderPhoto(path: string): Promise<void> {
+  await markEvidenceDeletedByPath(path);
+  const native = nativeIntruderCamera();
+  if (native?.deletePhoto) {
+    await native.deletePhoto(path.replace(/^file:\/\//, '')).catch(() => null);
+  } else {
+    deleteIntruderPhoto(path);
+  }
 }

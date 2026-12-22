@@ -15,7 +15,7 @@ const FILES = {
 const page = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Install LockNest</title>
 <body style="font-family:system-ui,sans-serif;background:#07111d;color:#eef3fa;padding:24px;max-width:560px;margin:auto;line-height:1.5">
-<h1 style="margin:0 0 6px">Install LockNest</h1><p style="color:#9fb0c8;margin-top:0">Android app · version 1.0.6</p>
+<h1 style="margin:0 0 6px">Install LockNest</h1><p style="color:#9fb0c8;margin-top:0">Android app · version 1.0.8</p>
 <a href="/LockNest.apk" style="display:block;text-align:center;background:#3b82f6;color:#fff;padding:16px;border-radius:14px;text-decoration:none;font-weight:800;margin:14px 0">Download LockNest (36 MB)</a>
 <p style="color:#9fb0c8;font-size:14px;margin-top:0">One file for every Android phone.</p>
 <p style="color:#9fb0c8;font-size:13px">Short of data? Smaller files: <a href="/LockNest-64bit.apk" style="color:#7cc5ff">64-bit phones (18.8 MB)</a> · <a href="/LockNest-32bit.apk" style="color:#7cc5ff">32-bit phones (17.6 MB)</a></p>

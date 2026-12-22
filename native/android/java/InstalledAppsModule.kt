@@ -2,6 +2,8 @@ package com.locknest
 
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.provider.Settings
 import com.facebook.react.bridge.Promise
@@ -11,6 +13,8 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.WritableNativeArray
 import com.facebook.react.bridge.WritableNativeMap
+import java.io.File
+import java.io.FileOutputStream
 
 /** LockNest's bridge to Android: the app list and the app blocker's settings. */
 class InstalledAppsModule(context: ReactApplicationContext) :
@@ -42,6 +46,37 @@ class InstalledAppsModule(context: ReactApplicationContext) :
       promise.resolve(result)
     } catch (error: Exception) {
       promise.reject("INSTALLED_APPS_ERROR", "Unable to read installed apps", error)
+    }
+  }
+
+  /**
+   * The app's real launcher icon as a small PNG file (file:// URI), or null.
+   * Icons are saved once in the cache and redrawn only after the app updates.
+   */
+  @ReactMethod
+  fun getAppIcon(packageName: String, promise: Promise) {
+    try {
+      val manager = reactApplicationContext.packageManager
+      val updatedAt = try {
+        manager.getPackageInfo(packageName, 0).lastUpdateTime
+      } catch (_: Exception) {
+        promise.resolve(null)
+        return
+      }
+      val dir = File(reactApplicationContext.cacheDir, "app-icons").apply { mkdirs() }
+      val file = File(dir, "$packageName-$updatedAt.png")
+      if (!file.exists()) {
+        dir.listFiles { f -> f.name.startsWith("$packageName-") }?.forEach { it.delete() }
+        val drawable = manager.getApplicationIcon(packageName)
+        val bitmap = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, ICON_PX, ICON_PX)
+        drawable.draw(Canvas(bitmap))
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+      }
+      promise.resolve(Uri.fromFile(file).toString())
+    } catch (error: Exception) {
+      promise.resolve(null)
     }
   }
 
@@ -236,6 +271,11 @@ class InstalledAppsModule(context: ReactApplicationContext) :
   }
 
   private fun prefs() = AppLockAccessibilityService.prefs(reactApplicationContext)
+
+  private companion object {
+    /** Icon size in pixels: sharp at 48dp on high-density screens. */
+    const val ICON_PX = 144
+  }
 
   private fun ReadableArray.toStringSet(): Set<String> = buildSet {
     for (index in 0 until size()) {

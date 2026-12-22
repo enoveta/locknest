@@ -18,7 +18,7 @@ import {
   type StayInfo,
 } from '../../services/stayModeService';
 import { ensureLocalUser } from '../../services/userService';
-import { appEmoji } from '../../services/appLockService';
+import { AppIcon } from '../../components/AppIcon';
 import {
   isBlockerEnabled,
   isInstalledAppsBridgeAvailable,
@@ -185,7 +185,7 @@ export function StayModeScreen({ navigation }: Props) {
                     accessibilityState={{ selected: isChosen }}
                     onPress={() => setSelected(app.packageName)}
                     style={({ pressed }) => [styles.row, isChosen ? styles.rowChosen : null, pressed ? styles.pressed : null]}>
-                    <Text style={styles.emoji}>{appEmoji(app.appName)}</Text>
+                    <AppIcon packageName={app.packageName} appName={app.appName} size={32} />
                     <Text style={styles.name}>{app.appName}</Text>
                     <View style={[styles.radio, isChosen ? styles.radioOn : null]}>
                       {isChosen ? <View style={styles.radioDot} /> : null}
@@ -238,7 +238,6 @@ const styles = StyleSheet.create({
   },
   rowChosen: { borderColor: colors.primary },
   pressed: { opacity: 0.75 },
-  emoji: { fontSize: 22 },
   name: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '600' },
   radio: {
     width: 22,

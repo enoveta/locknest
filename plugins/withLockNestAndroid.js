@@ -46,10 +46,7 @@ function addManifestEntries(config) {
   return withAndroidManifest(config, cfg => {
     const manifest = cfg.modResults.manifest;
 
-    AndroidConfig.Permissions.ensurePermissions(cfg.modResults, [
-      'android.permission.QUERY_ALL_PACKAGES',
-      'android.permission.CAMERA',
-    ]);
+    AndroidConfig.Permissions.ensurePermissions(cfg.modResults, ['android.permission.CAMERA']);
 
     // Lets LockNest switch its blocker on itself, once a computer has granted
     // it (adb shell pm grant com.locknest android.permission.WRITE_SECURE_SETTINGS).
@@ -65,22 +62,26 @@ function addManifestEntries(config) {
       },
     });
 
-    // See every launchable app (package visibility on Android 11+).
+    // Package visibility on Android 11+: LockNest only needs the apps in the
+    // app drawer (to list and lock them) and the home screen apps (so the
+    // blocker never blocks the home screen). No QUERY_ALL_PACKAGES.
     manifest.queries = manifest.queries ?? [];
-    const hasLauncherQuery = manifest.queries.some(query =>
-      (query.intent ?? []).some(intent =>
-        (intent.category ?? []).some(c => c.$['android:name'] === 'android.intent.category.LAUNCHER'),
-      ),
-    );
-    if (!hasLauncherQuery) {
-      manifest.queries.push({
-        intent: [
-          {
-            action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
-            category: [{ $: { 'android:name': 'android.intent.category.LAUNCHER' } }],
-          },
-        ],
-      });
+    for (const category of ['android.intent.category.LAUNCHER', 'android.intent.category.HOME']) {
+      const has = manifest.queries.some(query =>
+        (query.intent ?? []).some(intent =>
+          (intent.category ?? []).some(c => c.$['android:name'] === category),
+        ),
+      );
+      if (!has) {
+        manifest.queries.push({
+          intent: [
+            {
+              action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
+              category: [{ $: { 'android:name': category } }],
+            },
+          ],
+        });
+      }
     }
 
     const app = AndroidConfig.Manifest.getMainApplicationOrThrow(cfg.modResults);
@@ -186,6 +187,25 @@ android {
             include "arm64-v8a", "armeabi-v7a"
             universalApk true
         }
+    }
+}
+
+// LockNest: sign with the Google Play upload key when the build is given
+// -PlocknestUploadProps=<file> (storeFile, storePassword, keyAlias, keyPassword).
+// The key and its passwords stay outside the project.
+if (project.hasProperty("locknestUploadProps")) {
+    def uploadProps = new Properties()
+    file(project.property("locknestUploadProps")).withInputStream { uploadProps.load(it) }
+    android {
+        signingConfigs {
+            upload {
+                storeFile file(uploadProps["storeFile"])
+                storePassword uploadProps["storePassword"]
+                keyAlias uploadProps["keyAlias"]
+                keyPassword uploadProps["keyPassword"]
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.upload
     }
 }
 `;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../types/navigation';
 import { LockNestButton } from '../../components/LockNestButton';
@@ -8,7 +8,7 @@ import { LockNestHeader } from '../../components/LockNestHeader';
 import { colors } from '../../theme';
 import { Screen } from '../../components/Screen';
 import { ensureLocalUser } from '../../services/userService';
-import { loadLatestIntruderPhoto } from '../../services/intruderCaptureService';
+import { loadLatestIntruderPhoto, removeIntruderPhoto } from '../../services/intruderCaptureService';
 import { toFileUri } from '../../utils/unlockPolicy';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Intruder'>;
@@ -18,10 +18,31 @@ export function IntruderDetectedScreen({ navigation, route }: Props) {
   const retry = route.params?.retry;
   const cameraError = route.params?.cameraError;
   const [photoPath, setPhotoPath] = useState(route.params?.photoPath);
+  const [deleted, setDeleted] = useState(false);
+
+  const confirmDelete = () => {
+    if (!photoPath) return;
+    Alert.alert('Delete this photo?', 'It will be removed from your phone. This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          const path = photoPath;
+          void removeIntruderPhoto(path)
+            .then(() => {
+              setPhotoPath(undefined);
+              setDeleted(true);
+            })
+            .catch(() => Alert.alert('Could not delete the photo', 'Please try again.'));
+        },
+      },
+    ]);
+  };
 
   useEffect(() => {
     // Opened from the Dashboard alert: show the newest stored photo.
-    if (photoPath || lockedOut || cameraError) {
+    if (photoPath || lockedOut || cameraError || deleted) {
       return;
     }
     ensureLocalUser()
@@ -32,7 +53,7 @@ export function IntruderDetectedScreen({ navigation, route }: Props) {
         }
       })
       .catch(() => undefined);
-  }, [cameraError, lockedOut, photoPath]);
+  }, [cameraError, deleted, lockedOut, photoPath]);
 
   return (
     <Screen scroll>
@@ -58,10 +79,17 @@ export function IntruderDetectedScreen({ navigation, route }: Props) {
         </Text>
         <Text style={styles.label}>Evidence</Text>
         {photoPath ? (
-          <Image source={{ uri: toFileUri(photoPath) }} style={styles.photo} resizeMode="cover" />
+          <>
+            <Image source={{ uri: toFileUri(photoPath) }} style={styles.photo} resizeMode="cover" />
+            {lockedOut ? null : (
+              <LockNestButton title="Delete photo" variant="danger" onPress={confirmDelete} style={styles.delete} />
+            )}
+          </>
         ) : (
           <Text style={styles.value}>
-            {cameraError ?? 'No photo was stored. The time of the attempt is still saved.'}
+            {deleted
+              ? 'The photo was deleted.'
+              : cameraError ?? 'No photo was stored. The time of the attempt is still saved.'}
           </Text>
         )}
       </LockNestCard>
@@ -131,5 +159,8 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: 12,
+  },
+  delete: {
+    marginTop: 12,
   },
 });

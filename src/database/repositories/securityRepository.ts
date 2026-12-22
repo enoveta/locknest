@@ -316,3 +316,14 @@ export async function markEvidenceAsDeleted(
     [now, id],
   );
 }
+/** Marks every evidence row for this photo file as deleted. */
+export async function markEvidenceDeletedByPath(filePath: string): Promise<void> {
+  await database.execute(
+    `
+      UPDATE intruder_evidence
+      SET deleted_at = ?
+      WHERE file_path = ? AND deleted_at IS NULL;
+    `,
+    [new Date().toISOString(), filePath],
+  );
+}
